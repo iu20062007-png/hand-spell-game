@@ -1464,20 +1464,21 @@ public class HandSpellGame extends ApplicationAdapter {
             tmpV.set(playerPos.x, 0, playerPos.z);
             shadowLight.begin(tmpV, cam3d.direction);
             modelBatch.begin(shadowLight.getCamera());
-            world.render(modelBatch);
+            world.render(modelBatch, null); // shadow pass stays unlit (no env)
             modelBatch.end();
             shadowLight.end();
+            fbo.begin(); // shadowLight.end() unbinds to the DEFAULT framebuffer (LibGDX FBOs don't nest) — re-bind the game FBO or the main pass draws to the screen and is covered by the FBO blit
         }
         modelBatch.begin(cam3d);
-        world.render(modelBatch);
+        world.render(modelBatch, env);
         if (hand.present) renderHandInstances(modelBatch);
-        if (S.sun != null) modelBatch.render(S.sun);
+        if (S.sun != null) modelBatch.render(S.sun, env);
         if (S.tornado != null) {
-            modelBatch.render(S.tornado.cone1);
-            modelBatch.render(S.tornado.cone2);
+            modelBatch.render(S.tornado.cone1, env);
+            modelBatch.render(S.tornado.cone2, env);
         }
-        if (S.gravWell != null) modelBatch.render(S.gravWell.core);
-        for (Proj p : projectiles) modelBatch.render(p.inst);
+        if (S.gravWell != null) modelBatch.render(S.gravWell.core, env);
+        for (Proj p : projectiles) modelBatch.render(p.inst, env);
         modelBatch.end();
 
         fx.render(cam3d.position, cam3d.direction, cam3d.up, cam3d.combined);
@@ -1569,7 +1570,7 @@ public class HandSpellGame extends ApplicationAdapter {
             float sc = 0.058f * HandMath.JOINT_R[i] * (i == 4 || i == 8 || i == 12 || i == 16 || i == 20 ? 1.14f : 1f);
             jointInst[i].transform.setToTranslation(hand.world[i]);
             jointInst[i].transform.scale(sc, sc, sc);
-            batch.render(jointInst[i]);
+            batch.render(jointInst[i], env);
         }
         for (int i = 0; i < HandMath.BONES.length; i++) {
             Vector3 a = hand.world[HandMath.BONES[i][0]], b = hand.world[HandMath.BONES[i][1]];
@@ -1579,7 +1580,7 @@ public class HandSpellGame extends ApplicationAdapter {
             tmpQ.setFromCross(boneUp, boneDir.nor());
             float r = 0.043f * HandMath.BONE_R[i];
             boneInst[i].transform.set(boneMid, tmpQ, tmpV.set(r, len, r));
-            batch.render(boneInst[i]);
+            batch.render(boneInst[i], env);
         }
         // palm: flattened ellipsoid oriented by the (5,9,17,0) frame — port of renderPalm
         Vector3 w0 = hand.world[0], w5 = hand.world[5], w9 = hand.world[9], w17 = hand.world[17];
@@ -1592,7 +1593,7 @@ public class HandSpellGame extends ApplicationAdapter {
         tmpM.set(px, py, pz, tmpV2.set(w0).add(w9).scl(0.5f).add(tmpV3.set(py).scl(0.012f)));
         tmpM.scale(width * 0.58f, 0.03f, plen * 0.6f);
         palmInst.transform.set(tmpM);
-        batch.render(palmInst);
+        batch.render(palmInst, env);
     }
 
     /* ============================== 2D OVERLAY / UI ============================== */
@@ -1853,43 +1854,43 @@ public class HandSpellGame extends ApplicationAdapter {
         // music
         boolean mOn = toggleRow(cx, rowY, cw, "", settings.musicOn);
         if (mOn != settings.musicOn) { settings.musicOn = mOn; audio.applyVolumes(); settings.save(); }
-        ui.beginBatch(); ui.label("الموسيقى", lx + 330, rowY, 28, 0xffffffff, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("الموسيقى", px + pw - 30, rowY, 28, 0xffffffff); ui.endBatch();
         rowY -= 54;
         ui.beginShapes();
         float mv = ui.slider(cx + 130, rowY + 20, 260, settings.musicVol);
         ui.endShapes();
         if (mv != settings.musicVol) { settings.musicVol = mv; audio.applyVolumes(); settings.save(); }
-        ui.beginBatch(); ui.label("مستوى الموسيقى", lx + 330, rowY + 20, 24, 0xffb9c6e8, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("مستوى الموسيقى", px + pw - 30, rowY + 20, 24, 0xffb9c6e8); ui.endBatch();
         rowY -= 54;
         boolean sOn = toggleRow(cx, rowY + 20, cw, "", settings.sfxOn);
         if (sOn != settings.sfxOn) { settings.sfxOn = sOn; audio.applyVolumes(); settings.save(); }
-        ui.beginBatch(); ui.label("المؤثرات الصوتية", lx + 330, rowY + 20, 28, 0xffffffff, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("المؤثرات الصوتية", px + pw - 30, rowY + 20, 28, 0xffffffff); ui.endBatch();
         rowY -= 54;
         ui.beginShapes();
         float sv = ui.slider(cx + 130, rowY + 20, 260, settings.sfxVol);
         ui.endShapes();
         if (sv != settings.sfxVol) { settings.sfxVol = sv; audio.applyVolumes(); settings.save(); }
-        ui.beginBatch(); ui.label("مستوى المؤثرات", lx + 330, rowY + 20, 24, 0xffb9c6e8, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("مستوى المؤثرات", px + pw - 30, rowY + 20, 24, 0xffb9c6e8); ui.endBatch();
         rowY -= 60;
         int gfx = segmentRow(cx, rowY + 20, cw, Settings.GFX_NAMES, settings.graphics);
         if (gfx >= 0 && gfx != settings.graphics) { settings.graphics = gfx; applyGraphics(); audio.play("ui_click", 0.9f); settings.save(); }
-        ui.beginBatch(); ui.label("الجرافيك", lx + 330, rowY + 20, 28, 0xffffffff, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("الجرافيك", px + pw - 30, rowY + 20, 28, 0xffffffff); ui.endBatch();
         rowY -= 54;
         int fps = segmentRow(cx, rowY + 20, cw, new String[]{"تلقائي", "30", "60", "90", "120"}, fpsIndex());
         if (fps >= 0) { settings.fpsTarget = fps == 0 ? 0 : new int[]{30, 60, 90, 120}[fps - 1]; audio.play("ui_click", 0.9f); settings.save(); }
-        ui.beginBatch(); ui.label("حدّ الفريمات", lx + 330, rowY + 20, 28, 0xffffffff, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("حدّ الفريمات", px + pw - 30, rowY + 20, 28, 0xffffffff); ui.endBatch();
         rowY -= 54;
         int handSeg = segmentRow(cx, rowY + 20, cw, new String[]{"اليمين", "اليسار"}, settings.handRight ? 0 : 1);
         if (handSeg >= 0) { settings.handRight = handSeg == 0; stream.wantRight = settings.handRight; audio.play("ui_click", 0.9f); settings.save(); }
-        ui.beginBatch(); ui.label("الإيد المستخدمة", lx + 330, rowY + 20, 28, 0xffffffff, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("الإيد المستخدمة", px + pw - 30, rowY + 20, 28, 0xffffffff); ui.endBatch();
         rowY -= 54;
         boolean fc = toggleRow(cx, rowY + 20, cw, "", settings.fpsCounter);
         if (fc != settings.fpsCounter) { settings.fpsCounter = fc; settings.save(); }
         boolean tl = toggleRow(cx + 200, rowY + 20, cw, "", settings.trackingLines);
         if (tl != settings.trackingLines) { settings.trackingLines = tl; settings.save(); }
         ui.beginBatch();
-        ui.label("عداد الفريمات", lx + 330, rowY + 20, 26, 0xffffffff, false);
-        ui.label("خطوط التتبع", lx + 130, rowY + 20, 26, 0xffffffff, false);
+        float lblLeft = ui.labelRight("عداد الفريمات", px + pw - 30, rowY + 20, 26, 0xffffffff);
+        ui.labelRight("خطوط التتبع", lblLeft - 24, rowY + 20, 26, 0xffffffff);
         ui.endBatch();
         rowY -= 54;
         ui.beginShapes();
@@ -1897,20 +1898,20 @@ public class HandSpellGame extends ApplicationAdapter {
         ui.endShapes();
         float newSens = 0.5f + sens * 1.1f;
         if (Math.abs(newSens - settings.sensitivity) > 0.001f) { settings.sensitivity = newSens; settings.save(); }
-        ui.beginBatch(); ui.label("حساسية التتبع", lx + 330, rowY + 20, 24, 0xffb9c6e8, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("حساسية التتبع", px + pw - 30, rowY + 20, 24, 0xffb9c6e8); ui.endBatch();
         rowY -= 54;
         ui.beginShapes();
         float hold = ui.slider(cx + 130, rowY + 20, 260, (settings.holdTime - 0.6f) / 1.0f);
         ui.endShapes();
         float newHold = 0.6f + hold * 1.0f;
         if (Math.abs(newHold - settings.holdTime) > 0.001f) { settings.holdTime = newHold; settings.save(); }
-        ui.beginBatch(); ui.label("زمن الإيماءة", lx + 330, rowY + 20, 24, 0xffb9c6e8, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("زمن الإيماءة", px + pw - 30, rowY + 20, 24, 0xffb9c6e8); ui.endBatch();
         rowY -= 54;
         boolean pip = toggleRow(cx, rowY + 20, cw, "", settings.pipOn);
         if (pip != settings.pipOn) { settings.pipOn = pip; settings.save(); }
         int psz = segmentRow(cx + 200, rowY + 20, 200, new String[]{"ص", "و", "ك"}, settings.pipSize);
         if (psz >= 0) { settings.pipSize = psz; audio.play("ui_click", 0.9f); settings.save(); }
-        ui.beginBatch(); ui.label("معاينة الكامرة", lx + 330, rowY + 20, 26, 0xffffffff, false); ui.endBatch();
+        ui.beginBatch(); ui.labelRight("معاينة الكامرة", px + pw - 30, rowY + 20, 26, 0xffffffff); ui.endBatch();
         // back
         float bw = 300, bx = uiW / 2 - bw / 2, by = py + 18;
         if (ui.tapped(bx, by, bw, 52)) { audio.play("ui_click", 0.9f); screen = settingsReturn; }
