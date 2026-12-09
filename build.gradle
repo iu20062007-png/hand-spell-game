@@ -1,0 +1,13 @@
+// Root build file — plugin versions only; module config lives in the
+// modules' own build.gradle files.
+// Coherent version set (see STATUS.md "GitHub build"):
+//   AGP 8.7.3 · Gradle 8.10.2 (wrapper) · JDK 17
+//   LibGDX 1.13.5 · MediaPipe tasks-vision 0.10.29 (16 KB-aligned AAR)
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
+
+ext {
+    gdxVersion = '1.13.5'
+    mediapipeVersion = '0.10.29'
+}

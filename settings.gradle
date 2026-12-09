@@ -1,0 +1,19 @@
+// «السحر الصغير» — Hand Spell Game (native LibGDX)
+// Repositories: MediaPipe Tasks artifacts live on Google Maven (google()),
+// LibGDX and the rest on Maven Central.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'hand-spell-game'
+include 'core', 'android'
