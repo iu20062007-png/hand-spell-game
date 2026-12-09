@@ -17,7 +17,7 @@ plugins {
 
 android {
     namespace 'com.iu20062007.handspell'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId 'com.iu20062007.handspell'
