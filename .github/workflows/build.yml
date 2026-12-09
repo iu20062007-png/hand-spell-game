@@ -1,0 +1,68 @@
+name: Build game APK
+
+# Builds «السحر الصغير» (native LibGDX) on GitHub and publishes the APK to
+# the fixed release tag "game-latest", giving it a stable public URL:
+#   https://github.com/iu20062007-png/hand-spell-game/releases/download/game-latest/hand-spell-game-github.apk
+#
+# Signing: every build is signed with the debug keystore committed in the
+# repo (debug.keystore — world-standard Android debug credentials, not a
+# real secret), so all GitHub builds share one signature and install over
+# each other. No credentials are used or needed in CI.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write # needed to create/update the game-latest release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Fetch binary assets (textures, audio, models, wrapper jar, debug keystore)
+        run: |
+          curl -L -o /tmp/game-assets.zip "https://github.com/iu20062007-png/hand-spell-game/releases/download/assets-v1/game-assets.zip"
+          unzip -o /tmp/game-assets.zip
+          ls android/src/main/assets | head
+          test -f debug.keystore
+          test -f gradle/wrapper/gradle-wrapper.jar
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform 34 + build-tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Gradle (cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK (signed with the committed debug keystore)
+        run: ./gradlew :android:assembleRelease --stacktrace
+
+      - name: Collect APK under its public name
+        run: |
+          APK="$(ls android/build/outputs/apk/release/*.apk 2>/dev/null | head -n 1)"
+          echo "Built: $APK"
+          test -n "$APK"
+          cp "$APK" hand-spell-game-github.apk
+          ls -lh hand-spell-game-github.apk
+
+      - name: Publish to the game-latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: game-latest
+          name: '«السحر الصغير» — أحدث نسخة من GitHub'
+          body: 'أحدث نسخة من لعبة «السحر الصغير» مبنية تلقائياً على GitHub. ثبّتها فوق النسخة القديمة مباشرة.'
+          files: hand-spell-game-github.apk
+          fail_on_unmatched_files: true
