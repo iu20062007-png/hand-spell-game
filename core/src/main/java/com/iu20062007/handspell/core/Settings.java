@@ -23,8 +23,10 @@ public class Settings {
     public boolean trackingLines = true;
 
     public static final String[] GFX_NAMES = {"خفيف", "وسط", "عالي", "واقعي"};
-    /** Per-tier: render scale, shadow map size (0=off), particle multiplier. */
-    public static final float[] GFX_SCALE = {0.55f, 0.75f, 1.0f, 1.0f};
+    /** Per-tier: render scale, shadow map size (0=off), particle multiplier.
+     *  v4.5: every tier now differs visibly — عالي dropped to 0.9 scale so
+     *  واقعي (1.0, no cap) is a real step up, not a twin of عالي. */
+    public static final float[] GFX_SCALE = {0.55f, 0.75f, 0.9f, 1.0f};
     public static final int[] GFX_SHADOW = {0, 1024, 2048, 2048};
     public static final float[] GFX_PARTICLES = {0.4f, 0.75f, 1.0f, 1.0f};
 
