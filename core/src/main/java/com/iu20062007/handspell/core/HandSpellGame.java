@@ -56,6 +56,12 @@ public class HandSpellGame extends ApplicationAdapter {
     private Ui ui;
     private SpriteBatch batch2d;
     private ModelBatch modelBatch;
+    /** v4.5: dedicated depth-only batch for the shadow-map pass, using
+     *  PackedDepthShader (material-blind packed depth — LibGDX's own
+     *  DepthShaderProvider NPEs on this game's material set). Separate
+     *  RenderContext/texture binder from the main batch, and the pass
+     *  runs BEFORE the game FBO is bound. */
+    private ModelBatch shadowBatch;
     private ShapeRenderer shapes3d;
     private PerspectiveCamera cam3d;
     private Environment env;
@@ -228,6 +234,7 @@ public class HandSpellGame extends ApplicationAdapter {
                 world.buildMinimal(physics);
             }
             modelBatch = new ModelBatch(new DefaultShaderProvider());
+            shadowBatch = new ModelBatch(PackedDepthShader.provider());
             buildHandMeshes();
             buildProjectileModels();
             applyGraphics();
@@ -1454,21 +1461,32 @@ public class HandSpellGame extends ApplicationAdapter {
 
     /* ============================== 3D RENDER ============================== */
     private void renderWorld(float dt) {
+        // v4.5: the shadow-map pass runs FIRST, before the game FBO is
+        // bound, with its own depth-only batch. Two v4.4 defects are
+        // removed by this structure: (1) the pass previously rendered
+        // with the LIT DefaultShader, so the shadow map held lit colors
+        // instead of the RGBA-packed depth DefaultShader's getShadow()
+        // unpacks — garbage shadowing that blackened the textured
+        // world on Baqer's phone; (2) the pass ran INSIDE the game
+        // FBO window (nested FBO + the v4.3 re-bind), the only
+        // structural difference from the proven tier-0 path, and on
+        // device the composed frame came out vertically flipped.
+        // Now the FBO window below is exactly the tier-0 sequence:
+        // begin → clear → main pass → fx/lines → end.
+        if (shadowLight != null) {
+            tmpV.set(playerPos.x, 0, playerPos.z);
+            shadowLight.begin(tmpV, cam3d.direction);
+            shadowBatch.begin(shadowLight.getCamera());
+            world.renderDepth(shadowBatch);
+            shadowBatch.end();
+            shadowLight.end();
+        }
         fbo.begin();
         float skyR = 0.55f, skyG = 0.72f, skyB = 0.9f;
         if (settings.graphics == 3) { skyR = 0.62f; skyG = 0.74f; skyB = 0.86f; }
         Gdx.gl.glClearColor(skyR, skyG, skyB, 1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
 
-        if (shadowLight != null) {
-            tmpV.set(playerPos.x, 0, playerPos.z);
-            shadowLight.begin(tmpV, cam3d.direction);
-            modelBatch.begin(shadowLight.getCamera());
-            world.render(modelBatch, null); // shadow pass stays unlit (no env)
-            modelBatch.end();
-            shadowLight.end();
-            fbo.begin(); // shadowLight.end() unbinds to the DEFAULT framebuffer (LibGDX FBOs don't nest) — re-bind the game FBO or the main pass draws to the screen and is covered by the FBO blit
-        }
         modelBatch.begin(cam3d);
         world.render(modelBatch, env);
         if (hand.present) renderHandInstances(modelBatch);
@@ -2076,6 +2094,7 @@ public class HandSpellGame extends ApplicationAdapter {
     public void dispose() {
         if (batch2d != null) batch2d.dispose();
         if (modelBatch != null) modelBatch.dispose();
+        if (shadowBatch != null) shadowBatch.dispose();
         if (fbo != null) fbo.dispose();
         if (world != null) world.dispose();
         if (fx != null) fx.dispose();
