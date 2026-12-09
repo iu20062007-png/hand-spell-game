@@ -1,0 +1,15 @@
+// Platform-free game core (com.iu20062007.handspell.core).
+// Imports only com.badlogic.gdx.* + java.* — no android.*, no backend —
+// so it stays a plain Java library, exactly as in the hand-built v4.1.
+plugins {
+    id 'java-library'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+dependencies {
+    api "com.badlogicgames.gdx:gdx:$gdxVersion"
+}
