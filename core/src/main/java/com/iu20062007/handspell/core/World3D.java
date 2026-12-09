@@ -2,6 +2,7 @@ package com.iu20062007.handspell.core;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.VertexAttributes;
 import com.badlogic.gdx.graphics.g3d.Material;
@@ -13,7 +14,6 @@ import com.badlogic.gdx.graphics.g3d.attributes.BlendingAttribute;
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
 import com.badlogic.gdx.graphics.g3d.attributes.DepthTestAttribute;
 import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute;
-import com.badlogic.gdx.graphics.g3d.loader.G3dModelLoader;
 import com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder;
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.math.MathUtils;
@@ -22,17 +22,22 @@ import com.badlogic.gdx.math.Quaternion;
 import com.badlogic.gdx.math.RandomXS128;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Array;
-import com.badlogic.gdx.utils.JsonReader;
 
 /**
- * The world: tiled-grass terrain, Kenney (CC0) model dressing, two block
- * towers (dynamic AABB bodies), part-built DESTRUCTIBLE houses, fellable
- * trees and a windmill. Physics bodies link to model instances through
- * BodyNode; transforms sync from the physics state every frame.
+ * The world — v4.5: the OLD MAP is back (Baqer's order «رجع بس ماب قديم»).
+ * The layout and look replicate the v2/v3 WebView game's world on built
+ * geometry with the old textures: grass meadow with dirt paths, three
+ * stone-block towers (8 / 11 / 5 rows), the ruined arch, six cottages
+ * with lit windows at the old spots, the windmill at (11,-14), the pond
+ * at (19,4), fences along the main path, built-geometry trees
+ * (round / pine / poplar) at the old spots and clusters, and the
+ * snow-capped mountain ring. The Kenney G3DJ dressing is gone.
+ * Physics bodies (tower blocks, arch, house parts, crates, big rocks)
+ * and the fellable-tree system are unchanged in interface.
  */
 public class World3D {
     public static final int MAT_STONE = 0, MAT_STONE2 = 1, MAT_WOOD = 2, MAT_ROOF = 3,
-        MAT_WALL = 4, MAT_DEBRIS = 5, MAT_ORB = 6, MAT_ICE = 7;
+        MAT_WALL = 4, MAT_DEBRIS = 5, MAT_ORB = 6, MAT_ICE = 7, MAT_WINDOW = 8;
 
     public static class BodyNode {
         public Physics.Body body;
@@ -52,7 +57,7 @@ public class World3D {
     private final Array<BodyNode> bodyNodes = new Array<>();
     public final Array<TreeRec> trees = new Array<>();
     private final Array<Model> loadedModels = new Array<>();
-    private final Model[] boxModels = new Model[8];
+    private final Model[] boxModels = new Model[9];
     private ModelInstance windmillBlades;
     private final Vector3 windmillHub = new Vector3();
     private float windmillAngle = 0;
@@ -82,14 +87,19 @@ public class World3D {
         long attrs = VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal | VertexAttributes.Usage.TextureCoordinates;
         buildBoxModels(mb, attrs);
         buildTerrain(mb, attrs);
-        buildDressing();
-        buildTower(-2, -17, 9, MAT_STONE);
-        buildTower(15, -32, 7, MAT_STONE2);
-        buildHouse(-11, -4, 0.35f);
-        buildHouse(9, 6, -0.5f);
-        buildHouse(-20, -22, 0.9f);
-        buildHouse(22, -12, 2.6f);
-        buildWindmill(-17, 8);
+        // old-map landmarks, old positions (web v2/v3 layout)
+        buildTower(0, -7, 8, MAT_STONE);
+        buildTower(-19, -24, 11, MAT_STONE2);
+        buildTower(42, -42, 5, MAT_STONE2); // third, ruined tower far out
+        buildArch();
+        buildHouse(-10.5f, -11, 0.65f);   // the main cottage
+        buildHouse(16.5f, -7, -0.5f);
+        buildHouse(-25, -11, 0.9f);
+        buildHouse(9, -31, 0.15f);
+        buildHouse(-7, -36, -0.3f);
+        buildHouse(-48, -38, 0.4f);       // far cottage
+        buildWindmill(11, -14);
+        buildDressing(mb, attrs);
         buildClouds(mb, attrs);
     }
 
@@ -109,7 +119,7 @@ public class World3D {
     }
 
     private void buildBoxModels(ModelBuilder mb, long attrs) {
-        Material[] mats = new Material[8];
+        Material[] mats = new Material[9];
         mats[MAT_STONE] = matTex(tex("stone_diffuse.png"), 1, 1, 1);
         mats[MAT_STONE2] = matTex(tex("stone2_diffuse.png"), 1, 1, 1);
         mats[MAT_WOOD] = matTex(tex("wood_diffuse.png"), 1, 1, 1);
@@ -120,7 +130,9 @@ public class World3D {
             ColorAttribute.createEmissive(0.9f, 0.55f, 0.1f, 1));
         mats[MAT_ICE] = new Material(ColorAttribute.createDiffuse(0.75f, 0.93f, 1f, 1),
             ColorAttribute.createEmissive(0.2f, 0.45f, 0.7f, 1));
-        for (int i = 0; i < 8; i++) {
+        mats[MAT_WINDOW] = new Material(ColorAttribute.createDiffuse(1f, 0.79f, 0.4f, 1),
+            ColorAttribute.createEmissive(1f, 0.6f, 0.15f, 1));
+        for (int i = 0; i < 9; i++) {
             if (i == MAT_ORB) { // challenge orbs are spheres, not boxes
                 boxModels[i] = mb.createSphere(1, 1, 1, 14, 10, mats[i], attrs);
                 loadedModels.add(boxModels[i]);
@@ -134,6 +146,18 @@ public class World3D {
         }
     }
 
+    private void scaleUVs(Model model, float su, float sv) {
+        Mesh mesh = model.meshes.get(0);
+        int stride = mesh.getVertexSize() / 4;
+        float[] verts = new float[mesh.getNumVertices() * stride];
+        mesh.getVertices(verts);
+        for (int i = 0; i < mesh.getNumVertices(); i++) {
+            verts[i * stride + 6] *= su;
+            verts[i * stride + 7] *= sv;
+        }
+        mesh.setVertices(verts);
+    }
+
     private void buildTerrain(ModelBuilder mb, long attrs) {
         Texture grass = tex("grass_diffuse.png");
         mb.begin();
@@ -142,43 +166,55 @@ public class World3D {
         Model ground = mb.end();
         loadedModels.add(ground);
         // tile the grass UVs (box vertex layout: pos3+norm3+uv2)
-        com.badlogic.gdx.graphics.Mesh mesh = ground.meshes.get(0);
-        int stride = mesh.getVertexSize() / 4;
-        float[] verts = new float[mesh.getNumVertices() * stride];
-        mesh.getVertices(verts);
-        for (int i = 0; i < mesh.getNumVertices(); i++) {
-            verts[i * stride + 6] *= 110;
-            verts[i * stride + 7] *= 110;
-        }
-        mesh.setVertices(verts);
+        scaleUVs(ground, 110, 110);
         statics.add(new ModelInstance(ground));
-        // dirt patch at spawn
+        // dirt circle at spawn (old map)
+        Model dirtC = mb.createCylinder(6.8f, 0.04f, 6.8f, 20, matTex(tex("dirt_diffuse.png"), 1, 1, 1), attrs);
+        loadedModels.add(dirtC);
+        ModelInstance di = new ModelInstance(dirtC);
+        di.transform.setToTranslation(0, 0.012f, -1);
+        statics.add(di);
+        // dirt paths (old map): main trail to the tower + branches
+        addPath(mb, attrs, 0, -8, 2.6f, 30, 0f, 7);
+        addPath(mb, attrs, -6.4f, -9.5f, 2.2f, 20, 0.62f, 5);
+        addPath(mb, attrs, 6.8f, -10.5f, 2.2f, 22, -0.55f, 6);
+    }
+
+    private void addPath(ModelBuilder mb, long attrs, float cx, float cz, float w, float l, float ryRad, float vRepeat) {
         mb.begin();
-        MeshPartBuilder pb2 = mb.part("dirt", GL20.GL_TRIANGLES, attrs, matTex(tex("dirt_diffuse.png"), 1, 1, 1));
-        pb2.box(0, 0.005f, 6, 7, 0.02f, 9);
-        Model dirt = mb.end();
-        loadedModels.add(dirt);
-        statics.add(new ModelInstance(dirt));
+        MeshPartBuilder pb = mb.part("path", GL20.GL_TRIANGLES, attrs, matTex(tex("dirt_diffuse.png"), 1, 1, 1));
+        pb.box(w, 0.02f, l);
+        Model p = mb.end();
+        loadedModels.add(p);
+        scaleUVs(p, 1, vRepeat);
+        ModelInstance inst = new ModelInstance(p);
+        inst.transform.setToTranslation(cx, 0.012f, cz);
+        inst.transform.rotate(0, 1, 0, ryRad * MathUtils.radDeg);
+        statics.add(inst);
     }
 
-    private Model loadModel(String name) {
-        Model m = new G3dModelLoader(new JsonReader()).loadModel(Gdx.files.internal("models/" + name));
-        loadedModels.add(m);
-        return m;
-    }
-
-    private ModelInstance place(Model m, float x, float z, float scale, float yawDeg) {
+    private ModelInstance placeAt(Model m, float x, float y, float z, float scale, float yawDeg) {
         ModelInstance inst = new ModelInstance(m);
-        inst.transform.setToTranslation(x, 0, z);
+        inst.transform.setToTranslation(x, y, z);
         inst.transform.rotate(0, 1, 0, yawDeg);
         inst.transform.scale(scale, scale, scale);
         statics.add(inst);
         return inst;
     }
 
+    private void placeScaled(Model m, float x, float y, float z, float sx, float sy, float sz, float yawDeg) {
+        ModelInstance inst = new ModelInstance(m);
+        inst.transform.setToTranslation(x, y, z);
+        inst.transform.rotate(0, 1, 0, yawDeg);
+        inst.transform.scale(sx, sy, sz);
+        statics.add(inst);
+    }
+
     private boolean clearOf(float x, float z, float r) {
-        // keep spawn + towers + houses surroundings readable
-        float[][] keep = {{0, 10.5f, 7}, {-2, -17, 6}, {15, -32, 6}, {-11, -4, 5.5f}, {9, 6, 5.5f}, {-20, -22, 5.5f}, {22, -12, 5.5f}, {-17, 8, 4}};
+        // keep spawn + landmarks' surroundings readable
+        float[][] keep = {{0, 10.5f, 7}, {0, -7, 6}, {-19, -24, 6}, {42, -42, 6}, {-19, -15.5f, 4},
+            {-10.5f, -11, 5.5f}, {16.5f, -7, 5.5f}, {-25, -11, 5.5f}, {9, -31, 5.5f}, {-7, -36, 5.5f},
+            {-48, -38, 5.5f}, {11, -14, 4.5f}, {19, 4, 7.5f}};
         for (float[] k : keep) {
             float dx = x - k[0], dz = z - k[1];
             if (dx * dx + dz * dz < (k[2] + r) * (k[2] + r)) return false;
@@ -186,72 +222,223 @@ public class World3D {
         return true;
     }
 
-    private void buildDressing() {
-        String[] treeNames = {"tree_default.g3dj", "tree_oak.g3dj", "tree_detailed.g3dj", "tree_fat.g3dj",
-            "tree_cone.g3dj", "tree_pineRoundA.g3dj", "tree_pineTallA_detailed.g3dj", "tree_small.g3dj", "tree_thin.g3dj"};
-        Model[] treeModels = new Model[treeNames.length];
-        for (int i = 0; i < treeNames.length; i++) treeModels[i] = loadModel(treeNames[i]);
-        String[] rockNames = {"rock_largeA.g3dj", "rock_largeC.g3dj", "rock_smallA.g3dj", "rock_smallTopA.g3dj", "rock_tallB.g3dj", "stone_smallA.g3dj"};
-        Model[] rockModels = new Model[rockNames.length];
-        for (int i = 0; i < rockNames.length; i++) rockModels[i] = loadModel(rockNames[i]);
-        Model bush = loadModel("plant_bush.g3dj"), bushL = loadModel("plant_bushLarge.g3dj");
-        Model grassL = loadModel("grass_large.g3dj");
-        Model[] flowers = {loadModel("flower_redA.g3dj"), loadModel("flower_purpleA.g3dj"), loadModel("flower_yellowA.g3dj")};
-        Model mushroom = loadModel("mushroom_red.g3dj");
-        Model stump = loadModel("stump_round.g3dj"), log = loadModel("log.g3dj");
-        Model fence = loadModel("fence_simple.g3dj"), fenceP = loadModel("fence_planks.g3dj");
-        Model campfire = loadModel("campfire_stones.g3dj"), tent = loadModel("tent_smallClosed.g3dj");
+    /* ---------------- old-map dressing: trees, rocks, crates, fences, pond, mountains, flowers ---------------- */
 
-        // trees (all fellable)
-        int placedTrees = 0, guard = 0;
-        while (placedTrees < 46 && guard++ < 400) {
-            float a = rng.nextFloat() * MathUtils.PI2;
-            float rr = 14 + rng.nextFloat() * 85;
-            float x = MathUtils.cos(a) * rr, z = MathUtils.sin(a) * rr - 8;
-            if (!clearOf(x, z, 2)) continue;
-            float sc = 5.5f + rng.nextFloat() * 3.5f;
-            ModelInstance inst = place(treeModels[rng.nextInt(treeModels.length)], x, z, sc, rng.nextFloat() * 360);
-            TreeRec t = new TreeRec();
-            t.inst = inst; t.base.set(x, 0, z); t.scale = sc; t.yaw = 0; t.hp = 26 + rng.nextFloat() * 10;
-            trees.add(t);
-            placedTrees++;
+    private void buildDressing(ModelBuilder mb, long attrs) {
+        Material trunkMat = matTex(tex("bark2.png"), 1, 1, 1);
+        Material canopyRound = matTex(tex("canopy.png"), 0.66f, 0.80f, 0.52f);
+        Material canopyPine = matTex(tex("canopy.png"), 0.40f, 0.62f, 0.44f);
+        Material canopyPoplar = matTex(tex("canopy.png"), 0.58f, 0.73f, 0.47f);
+        Model[] byType = {buildRoundTree(trunkMat, canopyRound, attrs),
+            buildPineTree(trunkMat, canopyPine, attrs),
+            buildPoplarTree(trunkMat, canopyPoplar, attrs)};
+        // near spots (old map; types cycle round / pine / poplar)
+        float[][] spots = {{-6, -4}, {6.5f, -3}, {-14, -3}, {15, -6}, {-4, -16}, {5, -18},
+            {-16, -14}, {17, -16}, {-9, 2}, {9, 3}, {-18, -6}, {19, -9}};
+        for (int i = 0; i < spots.length; i++)
+            plantTree(byType[i % 3], spots[i][0], spots[i][1], 0.95f + rng.nextFloat() * 0.4f);
+        // forest clusters (old map)
+        float[][] clusters = {{-31, -21}, {25, -27}, {35, -7}, {-35, -3}, {13, -41},
+            {-15, -45}, {41, -31}, {-27, -33}, {30, -44}, {-40, -22}};
+        for (float[] c : clusters) {
+            int n = 3 + rng.nextInt(3);
+            for (int i = 0; i < n; i++)
+                plantTree(byType[rng.nextInt(3)], c[0] + rng.nextFloat() * 12 - 6,
+                    c[1] + rng.nextFloat() * 10 - 5, 0.85f + rng.nextFloat() * 0.65f);
         }
-        // rocks / stumps / logs (static dressing)
-        for (int i = 0; i < 26; i++) {
-            float a = rng.nextFloat() * MathUtils.PI2, rr = 10 + rng.nextFloat() * 90;
-            float x = MathUtils.cos(a) * rr, z = MathUtils.sin(a) * rr - 6;
+        // lone mid-field trees (old map)
+        float[][] lone = {{-13, -19}, {21, -17}, {-22, 3}, {26, 6}, {4, -22}, {-3, -27}};
+        for (float[] s : lone) plantTree(byType[rng.nextInt(3)], s[0], s[1], 0.9f + rng.nextFloat() * 0.4f);
+        // far clusters + far lone trees (old map v3 ring)
+        float[][] farClusters = {{-58, -30}, {62, -52}, {70, 8}, {-66, -6}, {24, -68}, {-20, -72}, {52, 26}, {-52, 34}};
+        for (float[] c : farClusters) {
+            int n = 3 + rng.nextInt(3);
+            for (int i = 0; i < n; i++)
+                plantTree(byType[rng.nextInt(3)], c[0] + rng.nextFloat() * 14 - 7,
+                    c[1] + rng.nextFloat() * 12 - 6, 0.9f + rng.nextFloat() * 0.7f);
+        }
+        float[][] farLone = {{-33, -52}, {36, -58}, {58, -34}, {-44, -58}, {12, 24}, {-16, 30}, {30, 14}};
+        for (float[] s : farLone) plantTree(byType[rng.nextInt(3)], s[0], s[1], 1.0f + rng.nextFloat() * 0.45f);
+        // rocks (old map rings; the big ones are physics props)
+        scatterRocks(7, 9, 26, 0, -6, 0.5f, 1.1f, 0.8f);
+        scatterRocks(6, 24, 46, 0, -8, 0.5f, 1.2f, 0.85f);
+        scatterRocks(8, 48, 95, 0, -10, 0.6f, 1.5f, 1.0f);
+        // crates (old map spots)
+        float[][] crates = {{3.4f, -2.5f}, {-3.8f, -3.4f}, {2.2f, -11.5f}, {-15.5f, -20.5f}, {13, -24},
+            {22, -13}, {-28, -16}, {34, -30}, {-36, -44}, {48, -56}};
+        for (float[] c : crates)
+            boxBody(MAT_WOOD, c[0], 0.48f, c[1], 0.475f, 0.475f, 0.475f, 18, 0.8f, Physics.Kind.PROP, 0, 0);
+        buildFences(mb, attrs);
+        buildPond(mb, attrs);
+        buildMountains(mb, attrs);
+        buildFlowersTufts(mb, attrs);
+    }
+
+    private Model buildRoundTree(Material trunkMat, Material canopyMat, long attrs) {
+        ModelBuilder mb = new ModelBuilder();
+        mb.begin();
+        MeshPartBuilder pb = mb.part("trunk", GL20.GL_TRIANGLES, attrs, trunkMat);
+        pb.setVertexTransform(new Matrix4().setToTranslation(0, 0.95f, 0));
+        pb.cylinder(0.56f, 1.9f, 0.56f, 7);
+        for (int i = 0; i < 3; i++) {
+            float a = i / 3f * MathUtils.PI2 + 0.5f;
+            Matrix4 t = new Matrix4().setToTranslation(MathUtils.cos(a) * 0.26f, 1.95f, MathUtils.sin(a) * 0.26f);
+            t.rotate(new Vector3(-MathUtils.sin(a), 0, MathUtils.cos(a)), 42f);
+            pb.setVertexTransform(t);
+            pb.cylinder(0.15f, 1.15f, 0.15f, 5);
+        }
+        MeshPartBuilder pc = mb.part("canopy", GL20.GL_TRIANGLES, attrs, canopyMat);
+        pc.setVertexTransform(new Matrix4().setToTranslation(0, 2.9f, 0));
+        pc.sphere(2.7f, 2.3f, 2.7f, 10, 8);
+        pc.setVertexTransform(new Matrix4().setToTranslation(0.85f, 2.5f, 0.5f));
+        pc.sphere(2.0f, 1.8f, 2.0f, 9, 7);
+        pc.setVertexTransform(new Matrix4().setToTranslation(-0.8f, 3.35f, -0.55f));
+        pc.sphere(1.9f, 1.7f, 1.9f, 9, 7);
+        Model m = mb.end();
+        loadedModels.add(m);
+        return m;
+    }
+
+    private Model buildPineTree(Material trunkMat, Material canopyMat, long attrs) {
+        ModelBuilder mb = new ModelBuilder();
+        mb.begin();
+        MeshPartBuilder pb = mb.part("trunk", GL20.GL_TRIANGLES, attrs, trunkMat);
+        pb.setVertexTransform(new Matrix4().setToTranslation(0, 0.95f, 0));
+        pb.cylinder(0.56f, 1.9f, 0.56f, 7);
+        MeshPartBuilder pc = mb.part("canopy", GL20.GL_TRIANGLES, attrs, canopyMat);
+        pc.setVertexTransform(new Matrix4().setToTranslation(0, 2.15f, 0));
+        pc.cone(3.1f, 1.95f, 3.1f, 9);
+        pc.setVertexTransform(new Matrix4().setToTranslation(0, 3.2f, 0));
+        pc.cone(2.42f, 1.95f, 2.42f, 9);
+        pc.setVertexTransform(new Matrix4().setToTranslation(0, 4.25f, 0));
+        pc.cone(1.74f, 1.95f, 1.74f, 9);
+        Model m = mb.end();
+        loadedModels.add(m);
+        return m;
+    }
+
+    private Model buildPoplarTree(Material trunkMat, Material canopyMat, long attrs) {
+        ModelBuilder mb = new ModelBuilder();
+        mb.begin();
+        MeshPartBuilder pb = mb.part("trunk", GL20.GL_TRIANGLES, attrs, trunkMat);
+        pb.setVertexTransform(new Matrix4().setToTranslation(0, 0.95f, 0));
+        pb.cylinder(0.56f, 1.9f, 0.56f, 7);
+        MeshPartBuilder pc = mb.part("canopy", GL20.GL_TRIANGLES, attrs, canopyMat);
+        pc.setVertexTransform(new Matrix4().setToTranslation(0, 3.5f, 0));
+        pc.cylinder(1.5f, 3.7f, 1.5f, 8);
+        pc.setVertexTransform(new Matrix4().setToTranslation(0, 6.0f, 0));
+        pc.cone(1.2f, 1.5f, 1.2f, 8);
+        Model m = mb.end();
+        loadedModels.add(m);
+        return m;
+    }
+
+    private void plantTree(Model m, float x, float z, float sc) {
+        ModelInstance inst = new ModelInstance(m);
+        inst.transform.setToTranslation(x, 0, z);
+        inst.transform.rotate(0, 1, 0, rng.nextFloat() * 360);
+        inst.transform.scale(sc, sc, sc);
+        TreeRec t = new TreeRec();
+        t.inst = inst; t.base.set(x, 0, z); t.scale = sc; t.yaw = 0; t.hp = 26 + rng.nextFloat() * 10;
+        trees.add(t);
+    }
+
+    private void scatterRocks(int count, float rMin, float rMax, float cx, float cz,
+                              float sMin, float sMax, float bodyOver) {
+        for (int i = 0; i < count; i++) {
+            float s = sMin + rng.nextFloat() * (sMax - sMin);
+            float a = rng.nextFloat() * MathUtils.PI2, rr = rMin + rng.nextFloat() * (rMax - rMin);
+            float x = cx + MathUtils.cos(a) * rr, z = cz + MathUtils.sin(a) * rr * 0.8f;
             if (!clearOf(x, z, 1)) continue;
-            place(rockModels[rng.nextInt(rockModels.length)], x, z, 1.6f + rng.nextFloat() * 2.6f, rng.nextFloat() * 360);
+            if (s > bodyOver) {
+                boxBody(MAT_STONE, x, s * 0.55f, z, s * 0.8f, s * 0.8f, s * 0.8f, 50, 2.5f, Physics.Kind.PROP, 0, 0);
+            } else {
+                placeAt(boxModels[MAT_STONE], x, s * 0.4f, z, s * 1.7f, rng.nextFloat() * 360);
+            }
         }
-        for (int i = 0; i < 8; i++) {
-            float x = -30 + rng.nextFloat() * 60, z = -40 + rng.nextFloat() * 55;
-            if (!clearOf(x, z, 1)) continue;
-            place(rng.nextBoolean() ? stump : log, x, z, 1.6f + rng.nextFloat(), rng.nextFloat() * 360);
+    }
+
+    private void buildFences(ModelBuilder mb, long attrs) {
+        // one merged model: posts + rails along both sides of the main path
+        mb.begin();
+        MeshPartBuilder pb = mb.part("fence", GL20.GL_TRIANGLES, attrs, matTex(tex("wood_diffuse.png"), 1, 1, 1));
+        float[] railY = {0.32f, 0.68f};
+        for (int side = -1; side <= 1; side += 2) {
+            for (int i = 0; i < 9; i++) {
+                float z = 3.5f - i * 2.3f, x = side * 2.1f + MathUtils.sin(i * 1.3f) * 0.14f;
+                pb.setVertexTransform(new Matrix4().setToTranslation(x, 0.47f, z));
+                pb.box(0.13f, 0.95f, 0.13f);
+                if (i < 8) for (float ry2 : railY) {
+                    pb.setVertexTransform(new Matrix4().setToTranslation(x + side * 0.02f, ry2, z - 1.15f));
+                    pb.box(0.07f, 0.11f, 2.35f);
+                }
+            }
         }
-        // bushes, grass tufts, flowers, mushrooms
-        for (int i = 0; i < 30; i++) {
-            float x = -55 + rng.nextFloat() * 110, z = -60 + rng.nextFloat() * 85;
-            if (!clearOf(x, z, 0.5f)) continue;
-            place(rng.nextBoolean() ? bush : bushL, x, z, 2 + rng.nextFloat() * 2, rng.nextFloat() * 360);
+        Model fence = mb.end();
+        loadedModels.add(fence);
+        statics.add(new ModelInstance(fence));
+    }
+
+    private void buildPond(ModelBuilder mb, long attrs) {
+        Model floor = mb.createCylinder(11.2f, 0.1f, 11.2f, 20,
+            new Material(ColorAttribute.createDiffuse(0.08f, 0.25f, 0.36f, 1)), attrs);
+        loadedModels.add(floor);
+        ModelInstance fi = new ModelInstance(floor);
+        fi.transform.setToTranslation(19, 0.02f, 4);
+        statics.add(fi);
+        Material waterMat = new Material(ColorAttribute.createDiffuse(0.16f, 0.45f, 0.68f, 1),
+            ColorAttribute.createEmissive(0.02f, 0.07f, 0.10f, 1));
+        Model water = mb.createCylinder(11.0f, 0.06f, 11.0f, 20, waterMat, attrs);
+        loadedModels.add(water);
+        ModelInstance wi = new ModelInstance(water);
+        wi.transform.setToTranslation(19, 0.06f, 4);
+        statics.add(wi);
+        for (int i = 0; i < 13; i++) { // rim stones
+            float a = i / 13f * MathUtils.PI2, s = 0.35f + rng.nextFloat() * 0.25f;
+            placeAt(boxModels[MAT_STONE], 19 + MathUtils.cos(a) * 5.8f, s * 0.4f,
+                4 + MathUtils.sin(a) * 5.8f, s * 1.8f, rng.nextFloat() * 360);
         }
-        for (int i = 0; i < 90; i++) {
-            float x = -60 + rng.nextFloat() * 120, z = -65 + rng.nextFloat() * 95;
-            place(grassL, x, z, 1.6f + rng.nextFloat() * 1.6f, rng.nextFloat() * 360);
+    }
+
+    private void buildMountains(ModelBuilder mb, long attrs) {
+        Model hill = mb.createCone(2, 1, 2, 7, new Material(ColorAttribute.createDiffuse(0.44f, 0.57f, 0.39f, 1)), attrs);
+        Model rock = mb.createCone(2, 1, 2, 7, new Material(ColorAttribute.createDiffuse(0.55f, 0.56f, 0.59f, 1)), attrs);
+        Model snow = mb.createCone(2, 1, 2, 7, new Material(ColorAttribute.createDiffuse(0.91f, 0.94f, 0.96f, 1)), attrs);
+        loadedModels.add(hill); loadedModels.add(rock); loadedModels.add(snow);
+        for (int i = 0; i < 13; i++) {
+            float a = i / 13f * MathUtils.PI2 + (rng.nextFloat() * 0.4f - 0.2f);
+            float rr = 172 + rng.nextFloat() * 40;
+            float hx = MathUtils.cos(a) * rr, hz = MathUtils.sin(a) * rr - 14;
+            float hh = 16 + rng.nextFloat() * 18, hr = 22 + rng.nextFloat() * 16;
+            float yaw = rng.nextFloat() * 180;
+            placeScaled(rng.nextFloat() > 0.45f ? hill : rock, hx, hh / 2 - 0.5f, hz, hr, hh, hr, yaw);
+            if (hh > 19) placeScaled(snow, hx, hh - hh * 0.21f - 0.5f, hz, hr * 0.42f, hh * 0.42f, hr * 0.42f, yaw);
         }
-        for (int i = 0; i < 42; i++) {
-            float x = -45 + rng.nextFloat() * 90, z = -50 + rng.nextFloat() * 75;
-            place(flowers[rng.nextInt(3)], x, z, 1.1f + rng.nextFloat() * 0.8f, rng.nextFloat() * 360);
+    }
+
+    private void buildFlowersTufts(ModelBuilder mb, long attrs) {
+        // old meadow dressing: colored flower heads + grass tuft cones,
+        // scattered as light individual instances near the play area
+        int[] flowerCols = {0xff5d8f, 0xffd23a, 0xffffff, 0xb48cff, 0xff8c3a};
+        for (int col : flowerCols) {
+            float r = ((col >> 16) & 0xff) / 255f, g = ((col >> 8) & 0xff) / 255f, b = (col & 0xff) / 255f;
+            Model fm = mb.createSphere(0.18f, 0.18f, 0.18f, 6, 5,
+                new Material(ColorAttribute.createDiffuse(r, g, b, 1)), attrs);
+            loadedModels.add(fm);
+            for (int i = 0; i < 12; i++) {
+                float a = rng.nextFloat() * MathUtils.PI2, rr = 3.5f + rng.nextFloat() * 42;
+                placeAt(fm, MathUtils.cos(a) * rr, 0.16f, -6 + MathUtils.sin(a) * rr * 0.8f, 1, rng.nextFloat() * 360);
+            }
         }
-        for (int i = 0; i < 7; i++) {
-            float x = -35 + rng.nextFloat() * 70, z = -45 + rng.nextFloat() * 60;
-            if (!clearOf(x, z, 0.5f)) continue;
-            place(mushroom, x, z, 1.2f + rng.nextFloat(), rng.nextFloat() * 360);
+        Model tuft = mb.createCone(0.18f, 0.34f, 0.18f, 4,
+            new Material(ColorAttribute.createDiffuse(0.55f, 0.75f, 0.45f, 1)), attrs);
+        loadedModels.add(tuft);
+        for (int i = 0; i < 70; i++) {
+            float a = rng.nextFloat() * MathUtils.PI2, rr = 2.5f + (float) Math.pow(rng.nextFloat(), 0.7) * 43;
+            ModelInstance inst = placeAt(tuft, MathUtils.cos(a) * rr, 0.15f, -6 + MathUtils.sin(a) * rr * 0.85f,
+                0.8f + rng.nextFloat() * 1.1f, rng.nextFloat() * 360);
+            inst.transform.rotate(1, 0, 0, (rng.nextFloat() - 0.5f) * 12f);
         }
-        // fences near the spawn meadow + campfire + tent
-        for (int i = 0; i < 6; i++) place(fence, -8 + i * 1.1f, 17.5f, 2.2f, 0);
-        for (int i = 0; i < 4; i++) place(fenceP, 6.5f, 14 - i * 1.1f, 2.2f, 90);
-        place(campfire, 4.5f, 13.5f, 2.4f, 0);
-        place(tent, -6.5f, 15.5f, 2.6f, 35);
     }
 
     /* ---------------- physics-linked nodes ---------------- */
@@ -287,7 +474,7 @@ public class World3D {
         for (BodyNode n : bodyNodes) syncNode(n);
     }
 
-    /* ---------------- towers & houses ---------------- */
+    /* ---------------- towers, arch & houses ---------------- */
     private Physics.Body boxBody(int mat, float x, float y, float z, float hx, float hy, float hz,
                                  float hp, float mass, Physics.Kind kind, float ryDeg, float rxRad) {
         Physics.Body b = new Physics.Body();
@@ -324,6 +511,16 @@ public class World3D {
         }
     }
 
+    /** The ruined arch near the second tower (old map, destructible). */
+    private void buildArch() {
+        for (int s = -1; s <= 1; s += 2) {
+            for (int r = 0; r < 4; r++) {
+                boxBody(MAT_STONE2, -19 + s * 2.2f, 0.36f + r * 0.72f, -15.5f, 0.5f, 0.36f, 0.5f, 30, 1.4f, Physics.Kind.BLOCK, 0, 0);
+            }
+        }
+        boxBody(MAT_STONE2, -19, 3.2f, -15.5f, 2.8f, 0.3f, 0.55f, 44, 2.4f, Physics.Kind.PROP, 0, 0);
+    }
+
     private float rotX(float lx, float lz, float cos, float sin) { return lx * cos + lz * sin; }
     private float rotZ(float lx, float lz, float cos, float sin) { return -lx * sin + lz * cos; }
 
@@ -343,9 +540,16 @@ public class World3D {
         part(px, pz, 2.3f, 1.5f, 0, 0.14f, 1.2f, 2.0f, MAT_WALL, 45, cos, sin, ryDeg, 0);
         // door
         part(px, pz, 0, 0.95f, 2.02f, 0.5f, 0.95f, 0.07f, MAT_WOOD, 20, cos, sin, ryDeg, 0);
+        // lit windows (the old cottages' signature) — front pair, back, side
+        part(px, pz, -1.65f, 1.6f, 2.16f, 0.4f, 0.4f, 0.05f, MAT_WINDOW, 45, cos, sin, ryDeg, 0);
+        part(px, pz, 1.65f, 1.6f, 2.16f, 0.4f, 0.4f, 0.05f, MAT_WINDOW, 45, cos, sin, ryDeg, 0);
+        part(px, pz, 1.65f, 1.6f, -2.16f, 0.4f, 0.4f, 0.05f, MAT_WINDOW, 45, cos, sin, ryDeg, 0);
+        part(px, pz, -2.42f, 1.6f, 0, 0.05f, 0.4f, 0.4f, MAT_WINDOW, 45, cos, sin, ryDeg, 0);
         // roof: two sloped panels
         part(px, pz, 0, 3.35f, -1.15f, 2.75f, 0.5f, 1.55f, MAT_ROOF, 40, cos, sin, ryDeg, 0.62f);
         part(px, pz, 0, 3.35f, 1.15f, 2.75f, 0.5f, 1.55f, MAT_ROOF, 40, cos, sin, ryDeg, -0.62f);
+        // chimney (old cottage)
+        part(px, pz, 1.2f, 4.35f, -0.7f, 0.28f, 0.65f, 0.28f, MAT_STONE, 40, cos, sin, ryDeg, 0);
     }
 
     private void part(float px, float pz, float lx, float y, float lz, float hx, float hy, float hz,
@@ -360,9 +564,27 @@ public class World3D {
     }
 
     private void buildWindmill(float px, float pz) {
+        // physics core (hidden inside the visual cylinder below)
         boxBody(MAT_STONE, px, 3f, pz, 1.1f, 3f, 1.1f, 70, 4, Physics.Kind.HOUSEPART, 0, 0);
-        ModelBuilder mb = new ModelBuilder();
         long attrs = VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal | VertexAttributes.Usage.TextureCoordinates;
+        // old-map look: wall-textured round body, cone roof, wooden balcony
+        Model bodyM = new ModelBuilder().createCylinder(3.3f, 6.4f, 3.3f, 10, matTex(tex("wall_diffuse.png"), 1, 1, 1), attrs);
+        loadedModels.add(bodyM);
+        ModelInstance bodyI = new ModelInstance(bodyM);
+        bodyI.transform.setToTranslation(px, 3.2f, pz);
+        statics.add(bodyI);
+        Model roofM = new ModelBuilder().createCone(4.2f, 1.7f, 4.2f, 10, matTex(tex("roof_diffuse.png"), 1, 1, 1), attrs);
+        loadedModels.add(roofM);
+        ModelInstance roofI = new ModelInstance(roofM);
+        roofI.transform.setToTranslation(px, 7.25f, pz);
+        statics.add(roofI);
+        Model balcM = new ModelBuilder().createCylinder(4.1f, 0.14f, 4.1f, 10, matTex(tex("wood_diffuse.png"), 1, 1, 1), attrs);
+        loadedModels.add(balcM);
+        ModelInstance balcI = new ModelInstance(balcM);
+        balcI.transform.setToTranslation(px, 4.6f, pz);
+        statics.add(balcI);
+        // rotating blades
+        ModelBuilder mb = new ModelBuilder();
         mb.begin();
         MeshPartBuilder pb = mb.part("blades", GL20.GL_TRIANGLES, attrs, matTex(tex("wood_diffuse.png"), 1, 1, 1));
         for (int i = 0; i < 4; i++) {
@@ -374,7 +596,7 @@ public class World3D {
         Model blades = mb.end();
         loadedModels.add(blades);
         windmillBlades = new ModelInstance(blades);
-        windmillHub.set(px, 6.4f, pz + 1.25f);
+        windmillHub.set(px, 6.1f, pz + 1.78f);
         windmillBlades.transform.setToTranslation(windmillHub);
     }
 
@@ -392,7 +614,7 @@ public class World3D {
         p2.rect(-9, 0, -3, 9, 0, -3, 9, 0, 3, -9, 0, 3, 0, 1, 0);
         Model cloud = mb.end();
         loadedModels.add(cloud);
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 14; i++) {
             ModelInstance inst = new ModelInstance(cloud);
             float x = -180 + rng.nextFloat() * 360, z = -200 + rng.nextFloat() * 320;
             inst.transform.setToTranslation(x, 42 + rng.nextFloat() * 16, z);
@@ -462,8 +684,8 @@ public class World3D {
         return n;
     }
 
-    /** env == null renders unlit (the shadow-map pass); otherwise the
-     *  scene is lit by the given environment (sun/shadow/fog). */
+    /** env == null renders unlit; otherwise the scene is lit by the
+     *  given environment (sun/shadow/fog). */
     public void render(ModelBatch batch, Environment env) {
         if (env != null) {
             for (ModelInstance inst : statics) batch.render(inst, env);
@@ -478,6 +700,16 @@ public class World3D {
             if (windmillBlades != null) batch.render(windmillBlades);
             for (ModelInstance c : clouds) batch.render(c);
         }
+    }
+
+    /** Shadow-map pass content: everything except the clouds (their
+     *  transparent quads would stamp rectangular blobs into the depth
+     *  map). Rendered with the depth batch; materials/env don't apply. */
+    public void renderDepth(ModelBatch batch) {
+        for (ModelInstance inst : statics) batch.render(inst);
+        for (TreeRec t : trees) batch.render(t.inst);
+        for (BodyNode n : bodyNodes) batch.render(n.inst);
+        if (windmillBlades != null) batch.render(windmillBlades);
     }
 
     public int bodyNodeCount() { return bodyNodes.size; }
