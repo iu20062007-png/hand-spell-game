@@ -10,6 +10,16 @@ import com.badlogic.gdx.math.Vector3;
  * (det +1) into the player's view basis with wrist-relative depth, so a
  * palm facing the camera shows the BACK of the in-game hand and vice
  * versa (the v3 palm-facing fix).
+ *
+ * INPUT CONTRACT (v4.4): the landmarks handed to applyLandmarks are in
+ * SELFIE space — the Android pipeline mirrors the front-camera frames
+ * before MediaPipe (CameraHelper postScale(-1, 1)) so the PiP preview
+ * reads like a mirror. Web v3 fed MediaPipe the RAW stream (its mirror
+ * was CSS preview-only), and the transform below was written for raw
+ * input: it already carries a mirror compensation ((0.5−wx), −dx).
+ * applyLandmarks therefore un-mirrors x (1−x) into raw image space
+ * before running the v3 transform; without that step the compensation
+ * applies twice and the in-game hand comes out mirrored.
  */
 public class HandMath {
     public static final int[][] BONES = {
@@ -21,6 +31,8 @@ public class HandMath {
 
     public final Vector3[] world = new Vector3[21];
     public final Vector3 anchor = new Vector3(0, 1.6f, 6.5f);
+    /** Scratch: the incoming sample un-mirrored into raw image space. */
+    private final float[][] nrm = new float[21][3];
     private final Vector3 prevAnchor = new Vector3();
     private final Vector3 target = new Vector3();
     public boolean present = false;
@@ -42,6 +54,21 @@ public class HandMath {
     public void applyLandmarks(float[][] lm, float dtReal, Vector3 playerPos,
                                Vector3 basisRight, Vector3 basisUp, Vector3 basisFwd,
                                float sensitivity, long nowMs) {
+        // v4.4 mirror fix: lm is in SELFIE space (the Android pipeline
+        // mirrors frames before MediaPipe); the transform below is the
+        // web-v3 transform written for RAW image space and already
+        // contains the mirror compensation. Un-mirror x into raw space
+        // first, then run the v3 math unchanged (anchor, joints AND roll
+        // all stay v3-consistent). The caller's feature extraction runs
+        // on the original sample and is distance/y based, hence
+        // mirror-invariant; the stream's rawLatest stays in selfie space
+        // so the PiP tracking-lines overlay still matches the preview.
+        for (int i = 0; i < 21; i++) {
+            nrm[i][0] = 1f - lm[i][0];
+            nrm[i][1] = lm[i][1];
+            nrm[i][2] = lm[i].length > 2 ? lm[i][2] : 0f;
+        }
+        lm = nrm;
         float wx = lm[0][0], wy = lm[0][1], wz = lm[0][2];
         float m9x = lm[9][0], m9y = lm[9][1];
         size = (float) Math.hypot(m9x - wx, m9y - wy);
