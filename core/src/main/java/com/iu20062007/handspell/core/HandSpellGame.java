@@ -1615,19 +1615,29 @@ public class HandSpellGame extends ApplicationAdapter {
 
     private void drawMenu() {
         float uiW = ui.width(), uiH = ui.height();
-        // title
+        // Header (v4.4): measured, top-anchored stack — the title's top
+        // edge sits a fixed margin below the screen top and every line is
+        // shrunk to fit the screen width, so neither the title nor the
+        // subtitle can clip/spill whatever the device font metrics are
+        // (on Baqer's phone the fixed layout clipped the title at the top
+        // and the subtitle overflowed both edges).
         ui.beginBatch();
-        ui.label("السحر الصغير", uiW / 2, uiH - 92, 92, 0xffffd76a);
-        ui.label("حرّك يدك أمام الكاميرا وألقِ التعاويذ — تماماً مثل الفيديو", uiW / 2, uiH - 158, 30, 0xffdfe8ff);
-        if (worldMinimal) ui.label("وضع العالم الخفيف (تعذّر بناء العالم الكامل)", uiW / 2, uiH - 196, 20, 0xffff9d9d);
-        else ui.label("المرحلة: " + bootStage, uiW / 2, uiH - 196, 20, 0xff8fa8cc);
+        float titleBottom = ui.labelFitTop("السحر الصغير", uiW / 2, uiH - 16, 88, 0xffffd76a, uiW - 40);
+        float subBottom = ui.labelFitTop("حرّك يدك أمام الكاميرا وألقِ التعاويذ — تماماً مثل الفيديو", uiW / 2, titleBottom - 8, 30, 0xffdfe8ff, uiW - 40);
+        float stageBottom = worldMinimal
+            ? ui.labelFitTop("وضع العالم الخفيف (تعذّر بناء العالم الكامل)", uiW / 2, subBottom - 8, 20, 0xffff9d9d, uiW - 40)
+            : ui.labelFitTop("المرحلة: " + bootStage, uiW / 2, subBottom - 8, 20, 0xff8fa8cc, uiW - 40);
         ui.endBatch();
-        // spell gallery (tap an icon to preview its gesture)
-        float gy = uiH - 250;
+        // spell gallery (tap an icon to preview its gesture) — flows
+        // under the header stack, compressing slightly when the stack
+        // is tall, and never rising into it.
+        float gy = Math.min(uiH - 250, stageBottom - 54);
+        boolean compact = gy < uiH - 262;
+        float rowStep = compact ? 96 : 104;
         for (int row = 0; row < 2; row++) {
             for (int c = 0; c < 5; c++) {
                 int i = row * 5 + c;
-                float cx = uiW / 2 + (c - 2) * 118, cy = gy - row * 104;
+                float cx = uiW / 2 + (c - 2) * 118, cy = gy - row * rowStep;
                 if (ui.tapped(cx - 44, cy - 44, 88, 88)) {
                     setSpell(i, false);
                     audio.play("ui_click", 0.9f);
@@ -1636,7 +1646,7 @@ public class HandSpellGame extends ApplicationAdapter {
             }
         }
         ui.beginBatch();
-        ui.label(SpellBook.AR_NAMES[spellIdx] + " — " + SpellBook.SPELLS[spellIdx].hintAr, uiW / 2, gy - 232, 28, 0xffbfe3ff);
+        ui.label(SpellBook.AR_NAMES[spellIdx] + " — " + SpellBook.SPELLS[spellIdx].hintAr, uiW / 2, Math.max(gy - (compact ? 216 : 232), 228), 28, 0xffbfe3ff);
         ui.endBatch();
         // bottom panel with main buttons
         float pw = 880, px = uiW / 2 - pw / 2, py = 36;
