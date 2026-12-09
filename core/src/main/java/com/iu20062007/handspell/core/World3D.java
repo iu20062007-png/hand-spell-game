@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.VertexAttributes;
 import com.badlogic.gdx.graphics.g3d.Material;
+import com.badlogic.gdx.graphics.g3d.Environment;
 import com.badlogic.gdx.graphics.g3d.Model;
 import com.badlogic.gdx.graphics.g3d.ModelBatch;
 import com.badlogic.gdx.graphics.g3d.ModelInstance;
@@ -461,12 +462,22 @@ public class World3D {
         return n;
     }
 
-    public void render(ModelBatch batch) {
-        for (ModelInstance inst : statics) batch.render(inst);
-        for (TreeRec t : trees) batch.render(t.inst);
-        for (BodyNode n : bodyNodes) batch.render(n.inst);
-        if (windmillBlades != null) batch.render(windmillBlades);
-        for (ModelInstance c : clouds) batch.render(c);
+    /** env == null renders unlit (the shadow-map pass); otherwise the
+     *  scene is lit by the given environment (sun/shadow/fog). */
+    public void render(ModelBatch batch, Environment env) {
+        if (env != null) {
+            for (ModelInstance inst : statics) batch.render(inst, env);
+            for (TreeRec t : trees) batch.render(t.inst, env);
+            for (BodyNode n : bodyNodes) batch.render(n.inst, env);
+            if (windmillBlades != null) batch.render(windmillBlades, env);
+            for (ModelInstance c : clouds) batch.render(c, env);
+        } else {
+            for (ModelInstance inst : statics) batch.render(inst);
+            for (TreeRec t : trees) batch.render(t.inst);
+            for (BodyNode n : bodyNodes) batch.render(n.inst);
+            if (windmillBlades != null) batch.render(windmillBlades);
+            for (ModelInstance c : clouds) batch.render(c);
+        }
     }
 
     public int bodyNodeCount() { return bodyNodes.size; }
