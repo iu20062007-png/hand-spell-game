@@ -48,7 +48,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build release APK (signed with the committed debug keystore)
-        run: ./gradlew :android:assembleRelease --stacktrace
+        run: bash gradlew :android:assembleRelease --stacktrace
 
       - name: Collect APK under its public name
         run: |
