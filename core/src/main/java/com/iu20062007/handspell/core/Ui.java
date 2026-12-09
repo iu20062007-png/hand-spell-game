@@ -172,6 +172,16 @@ public class Ui {
         batch.draw(l.tex, dx, cy - l.h / 2);
     }
 
+    /** Right-aligned label: the text's RIGHT edge sits at rightX, the text
+     *  extends leftward (the correct anchor for RTL/Arabic labels). Returns
+     *  the label's left edge, so another label can be placed left of it. */
+    public float labelRight(String text, float rightX, float cy, float size, int argb) {
+        TextFactory.Label l = texts.make(text, size, argb);
+        if (l == null) return rightX;
+        batch.draw(l.tex, rightX - l.w, cy - l.h / 2);
+        return rightX - l.w;
+    }
+
     public void beginBatch() {
         batch.setProjectionMatrix(cam.combined);
         batch.begin();
