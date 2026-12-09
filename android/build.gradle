@@ -1,0 +1,117 @@
+// Android application module — «السحر الصغير» native (LibGDX + MediaPipe).
+// Sources: the v4.1 Android glue (MainActivity, CameraHelper, HandTracker,
+// AndroidTextFactory, FrameHolder) with the staged startup + diagnostics
+// unchanged. The game core lives in :core.
+plugins {
+    id 'com.android.application'
+}
+
+// Signing (see STATUS.md "GitHub build" for the full decision):
+// Every GitHub build is signed with the COMMITTED debug keystore at
+// ../debug.keystore (world-standard Android debug credentials:
+// alias androiddebugkey, passwords "android" — not a real secret).
+// All GitHub builds therefore share one signature and install over each
+// other. Baqer's real keystore NEVER enters this repo — which also means
+// the first GitHub-built install cannot update the hand-built v4.1 line:
+// uninstall v4.1 once, then install the GitHub build.
+
+android {
+    namespace 'com.iu20062007.handspell'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.iu20062007.handspell'
+        minSdk 24
+        targetSdk 34
+        versionCode 6
+        versionName '4.2'
+        // arm64 only — keeps the APK lean; Baqer's POCO X7 Pro is arm64.
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    signingConfigs {
+        github {
+            storeFile rootProject.file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.github
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            signingConfig signingConfigs.github
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // .so stored uncompressed; with extractNativeLibs=true in the
+            // manifest the loader maps the extracted files directly, and
+            // both libgdx.so (1.13.5) and the MediaPipe jni (0.10.29) carry
+            // 0x4000-aligned ELF segments for 16 KB-page devices (v4.1 fix).
+            useLegacyPackaging = false
+        }
+        resources {
+            excludes += [
+                'META-INF/INDEX.LIST',
+                'META-INF/DEPENDENCIES',
+                'META-INF/io.netty.versions.properties',
+            ]
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+configurations {
+    natives
+}
+
+dependencies {
+    implementation project(':core')
+    implementation "com.badlogicgames.gdx:gdx-backend-android:$gdxVersion"
+    natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a"
+    // One coherent MediaPipe version: the AAR brings its own jni .so plus
+    // matching tasks-core / protobuf / guava — no hand-mixed jars (the
+    // v4.0/v4.1 mismatch suspect). 0.10.29's jni is 16 KB-aligned.
+    implementation "com.google.mediapipe:tasks-vision:$mediapipeVersion"
+}
+
+// Standard LibGDX step: unpack libgdx.so from the gdx-platform natives
+// jar into src/main/jniLibs so AGP packages it like any native lib.
+tasks.register('copyAndroidNatives') {
+    doFirst {
+        file("${projectDir}/src/main/jniLibs/arm64-v8a").mkdirs()
+    }
+    doLast {
+        configurations.natives.files.each { jar ->
+            if (jar.name.endsWith('natives-arm64-v8a.jar')) {
+                copy {
+                    from zipTree(jar)
+                    into file("${projectDir}/src/main/jniLibs/arm64-v8a")
+                    include '*.so'
+                }
+            }
+        }
+    }
+}
+tasks.matching { it.name.contains('merge') && it.name.contains('JniLibFolders') }.configureEach {
+    dependsOn 'copyAndroidNatives'
+}
