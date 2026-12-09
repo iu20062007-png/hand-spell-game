@@ -182,6 +182,23 @@ public class Ui {
         return rightX - l.w;
     }
 
+    /** Centered label with its TOP edge exactly at topY, shrinking the
+     *  text size until the measured width fits maxW — so a header line
+     *  can never clip off the top of the screen or spill past the side
+     *  edges, whatever the device font metrics are. Returns the label's
+     *  bottom edge, so the next line can stack directly under it.
+     *  Must be called between beginBatch()/endBatch(). */
+    public float labelFitTop(String text, float cx, float topY, float size, int argb, float maxW) {
+        TextFactory.Label l = texts.make(text, size, argb);
+        if (l == null) return topY;
+        if (l.w > maxW && l.w > 0) {
+            TextFactory.Label fitted = texts.make(text, Math.max(10f, size * (maxW / l.w) * 0.98f), argb);
+            if (fitted != null) l = fitted;
+        }
+        batch.draw(l.tex, cx - l.w / 2, topY - l.h);
+        return topY - l.h;
+    }
+
     public void beginBatch() {
         batch.setProjectionMatrix(cam.combined);
         batch.begin();
